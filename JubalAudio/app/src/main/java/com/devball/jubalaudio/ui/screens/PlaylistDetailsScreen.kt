@@ -63,8 +63,13 @@ import com.devball.jubalaudio.data.local.entity.MediaEntity
 import com.devball.jubalaudio.ui.actions.MediaActionContext
 import com.devball.jubalaudio.ui.actions.MediaActionEvent
 import com.devball.jubalaudio.ui.actions.MediaActionOverlayHost
+import com.devball.jubalaudio.ui.actions.PlaylistActionContext
+import com.devball.jubalaudio.ui.actions.PlaylistActionEvent
+import com.devball.jubalaudio.ui.actions.PlaylistActionOverlay
+import com.devball.jubalaudio.ui.actions.PlaylistActionOverlayHost
 import com.devball.jubalaudio.ui.actions.PlaylistAssignmentOverlayHost
 import com.devball.jubalaudio.ui.actions.rememberMediaActionUiState
+import com.devball.jubalaudio.ui.actions.rememberPlaylistActionUiState
 import com.devball.jubalaudio.ui.actions.rememberPlaylistAssignmentUiState
 import com.devball.jubalaudio.ui.components.bars.BulkActionsBar
 import com.devball.jubalaudio.ui.components.layout.EmptyMessage
@@ -103,6 +108,7 @@ fun PlaylistDetailsScreen(
     onPlayMediaClick: (MediaEntity) -> Unit,
     onAddToQueueClick: (List<MediaEntity>) -> Unit,
     onPlayPlaylistClick: (Int, Int?) -> Unit,
+    onAddPlaylistToQueueClick: (Int) -> Unit,
     onTogglePlayPauseClick: () -> Unit,
     isActivePlaylistPlaying: Boolean,
     activePlaylistId: Int?
@@ -132,8 +138,8 @@ fun PlaylistDetailsScreen(
     //Immutable states
     val mediaActionState = rememberMediaActionUiState()
     val playlistAssignmentState = rememberPlaylistAssignmentUiState()
+    val playlistActionState = rememberPlaylistActionUiState()
     val listState = rememberLazyListState()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true) //TODO: Remove when done with playlist action host
 
     //Other screen-specific dialog/workflow states
     var isReordering by rememberSaveable { mutableStateOf(false) }
@@ -147,15 +153,6 @@ fun PlaylistDetailsScreen(
 
     //Stale item states
     var mediaIdToRelink by rememberSaveable { mutableStateOf<Int?>(null) }
-
-    //TODO: Remove when done with playlist action host
-    var showMediaPicker by rememberSaveable { mutableStateOf(false) }
-    var mediaNotInPlaylist by rememberSaveable { mutableStateOf<List<MediaEntity>>(emptyList()) }
-    var isFetchingMedia by rememberSaveable { mutableStateOf(false) }
-    var showPlaylistOptionsSheet by rememberSaveable { mutableStateOf(false) }
-    var editingPlaylist by rememberSaveable { mutableStateOf(false) }
-    var showDeletePlaylistConfirmation by rememberSaveable { mutableStateOf(false) }
-
 
     //Single File Picker Launcher
     val relinkLauncher = rememberLauncherForActivityResult(contract = ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -176,15 +173,6 @@ fun PlaylistDetailsScreen(
     LaunchedEffect(isReordering) { if (!isReordering) localReorderList = emptyList() }
     //Back should cancel reordering
     BackHandler(enabled = isReordering) { isReordering = false }
-
-    //Fetch media not in playlist when picker is shown
-    LaunchedEffect(showMediaPicker) {
-        if (showMediaPicker) {
-            isFetchingMedia = true
-            mediaNotInPlaylist = viewModel.getMediaNotInPlaylist()
-            isFetchingMedia = false
-        }
-    }
 
 
     //Screen UI
@@ -213,7 +201,7 @@ fun PlaylistDetailsScreen(
                     SurfacedImage(
                         model = playlist.coverUri,
                         contentDescription = "Cover Image",
-                        modifier = Modifier.clickable(onClick = { editingPlaylist = true }),
+                        modifier = Modifier.clickable(onClick = { playlistActionState.showEdit(playlist) }),
                         fallbackIcon = Icons.Default.LibraryMusic,
                         sizeInDp = 80.dp
                     )
@@ -240,7 +228,9 @@ fun PlaylistDetailsScreen(
                 }
 
                 //Menu Button
-                IconButton(onClick = { showPlaylistOptionsSheet = true }) {
+                IconButton(onClick = {
+                    playlistActionState.showOptions(playlist, PlaylistActionContext.PlaylistDetails(playlist))
+                }) {
                     Icon(imageVector = Icons.Default.MoreVert, contentDescription = "Options")
                 }
             }
@@ -453,80 +443,27 @@ fun PlaylistDetailsScreen(
         }
     }
 
-
-    //TODO: Remove most of these once playlist actions overlay is done
-    //Show ModalBottomSheet options for this playlist if user clicks the ellipsis at the top right
-    if (showPlaylistOptionsSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showPlaylistOptionsSheet = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
-            PlaylistOptionsSheet(
-                title = playlist.name,
-                onDismiss = { showPlaylistOptionsSheet = false },
-                actions = listOf(
-                    PlaylistSheetAction(PlaylistOption.EDIT) {
-                        editingPlaylist = true
-                    },
-                    PlaylistSheetAction(PlaylistOption.PLAY_NOW) {
-                        onPlayPlaylistClick(playlist.playlistId, null)
-                    },
-                    PlaylistSheetAction(PlaylistOption.ADD_TO_QUEUE) {
-                        onAddToQueueClick(fullMediaList)
-                    },
-                    PlaylistSheetAction(PlaylistOption.REORDER) {
-                        localReorderList = fullMediaList //Prep list before composition
-                        isReordering = true
-                    },
-                    PlaylistSheetAction(PlaylistOption.ADD_MEDIA) {
-                        showMediaPicker = true
-                    },
-                    PlaylistSheetAction(PlaylistOption.DELETE) {
-                        showDeletePlaylistConfirmation = true
-                    }
-                )
-            )
+    //Shared playlist action overlay host
+    PlaylistActionOverlayHost(
+        state = playlistActionState,
+        loadMediaNotInPlaylist = { viewModel.getMediaNotInPlaylist(it.playlistId) },
+        onAction = { event ->
+            when (event) {
+                is PlaylistActionEvent.PlayNow -> { onPlayPlaylistClick(event.playlistId, null) }
+                is PlaylistActionEvent.AddToQueue -> { onAddPlaylistToQueueClick(event.playlistId) }
+                is PlaylistActionEvent.PlaylistUpdated -> { viewModel.editPlaylist(event.playlist) }
+                is PlaylistActionEvent.ReorderItems -> {
+                    localReorderList = fullMediaList //Prep list before composition
+                    isReordering = true
+                }
+                is PlaylistActionEvent.MediaAddedToPlaylist -> { viewModel.addMediaToPlaylists(event.mediaIds, listOf(event.playlistId)) }
+                is PlaylistActionEvent.DeletePlaylist -> {
+                    onBack()
+                    viewModel.deletePlaylist(event.playlist)
+                }
+            }
         }
-    }
-
-    //Show PlaylistFormDialog if user wants to edit this playlist
-    if (editingPlaylist) {
-        PlaylistFormDialog(
-            playlistToEdit = playlist,
-            onDismiss = { editingPlaylist = false },
-            onConfirm = { plist ->
-                editingPlaylist = false
-                viewModel.editPlaylist(plist)
-            }
-        )
-    }
-
-    //Show ConfirmationDialog if user wants to delete this playlist
-    if (showDeletePlaylistConfirmation) {
-        ConfirmationDialog(
-            title = "Are you sure you want to delete the playlist \"${playlist.name}\"?",
-            text = "This action cannot be undone",
-            onDismiss = { showDeletePlaylistConfirmation = false },
-            onConfirm = {
-                onBack()
-                viewModel.deletePlaylist(playlist)
-            }
-        )
-    }
-
-    //Show MediaPicker if user wants to add media to this playlist from here
-    if (showMediaPicker && !isFetchingMedia) {
-        MediaPicker(
-            media = mediaNotInPlaylist.filter { !it.isStaleUri },
-            onDismiss = { showMediaPicker = false },
-            onConfirm = { mediaIds ->
-                showMediaPicker = false
-                viewModel.addMediaToPlaylists(mediaIds, listOf(playlist.playlistId))
-            }
-        )
-    }
-
+    )
 
     //Shared media action overlay host
     MediaActionOverlayHost(

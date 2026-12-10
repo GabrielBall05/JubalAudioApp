@@ -97,14 +97,8 @@ class MediaActionUiState {
     var overlay by mutableStateOf<MediaActionOverlay>(MediaActionOverlay.None)
         private set
 
-    fun showOptions(
-        media: MediaEntity,
-        context: MediaActionContext
-    ) {
-        overlay = MediaActionOverlay.Options(
-            media = media,
-            context = context
-        )
+    fun showOptions(media: MediaEntity, context: MediaActionContext) {
+        overlay = MediaActionOverlay.Options(media = media, context = context)
     }
 
     fun showEdit(media: MediaEntity) {

@@ -1,5 +1,6 @@
 package com.devball.jubalaudio.delegates
 
+import com.devball.jubalaudio.data.local.entity.MediaEntity
 import com.devball.jubalaudio.data.local.entity.PlaylistEntity
 import com.devball.jubalaudio.data.repository.PlaylistRepository
 import com.devball.jubalaudio.viewmodels.UiActionHandler
@@ -16,6 +17,7 @@ interface PlaylistActionsDelegate {
     fun editPlaylist(playlist: PlaylistEntity)
     fun deletePlaylist(playlist: PlaylistEntity)
     fun removeMediaFromPlaylist(mediaIds: List<Int>, playlistId: Int)
+    suspend fun getMediaNotInPlaylist(playlistId: Int): List<MediaEntity>
     fun bindPlaylistActions(handler: UiActionHandler)
 }
 
@@ -58,5 +60,9 @@ class PlaylistActionsDelegateImpl @Inject constructor(
     override fun removeMediaFromPlaylist(mediaIds: List<Int>, playlistId: Int) = handler().launchWithLoading {
         playlistRepository.removeMediaFromPlaylist(mediaIds, playlistId)
         handler().showToast("${mediaIds.size} item${if (mediaIds.size > 1) "s" else ""} removed from playlist")
+    }
+
+    override suspend fun getMediaNotInPlaylist(playlistId: Int): List<MediaEntity> {
+        return playlistRepository.getMediaNotInPlaylist(playlistId)
     }
 }

@@ -16,12 +16,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -30,19 +29,18 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.devball.jubalaudio.data.local.entity.MediaEntity
-import com.devball.jubalaudio.data.local.entity.PlaylistEntity
 import com.devball.jubalaudio.ui.Screen
+import com.devball.jubalaudio.ui.actions.PlaylistActionContext
+import com.devball.jubalaudio.ui.actions.PlaylistActionEvent
+import com.devball.jubalaudio.ui.actions.PlaylistActionOverlay
+import com.devball.jubalaudio.ui.actions.PlaylistActionOverlayHost
+import com.devball.jubalaudio.ui.actions.rememberPlaylistActionUiState
 import com.devball.jubalaudio.ui.components.layout.EmptyMessage
 import com.devball.jubalaudio.ui.components.bars.ExpandableTopBar
-import com.devball.jubalaudio.ui.components.dialogs.ConfirmationDialog
 import com.devball.jubalaudio.ui.components.dialogs.LoadingDialog
-import com.devball.jubalaudio.ui.components.dialogs.MediaPicker
 import com.devball.jubalaudio.ui.components.dialogs.PlaylistFormDialog
 import com.devball.jubalaudio.ui.components.dialogs.SortOrderDialog
 import com.devball.jubalaudio.ui.components.listitems.PlaylistListItemStandard
-import com.devball.jubalaudio.ui.components.menus.PlaylistOption
-import com.devball.jubalaudio.ui.components.menus.PlaylistOptionsSheet
-import com.devball.jubalaudio.ui.components.menus.PlaylistSheetAction
 import com.devball.jubalaudio.viewmodels.PlaylistsViewModel
 import com.devball.jubalaudio.viewmodels.events.ObserveUiEvents
 import com.devball.jubalaudio.utilgen.PlaylistsSortOrder
@@ -64,16 +62,12 @@ fun PlaylistsScreen(
     val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    //Immutable states
+    val playlistActionState = rememberPlaylistActionUiState()
     val listState = rememberLazyListState()
 
+    //Other screen-specific dialog/workflow states
     var creatingPlaylist by rememberSaveable { mutableStateOf(false) }
-    var playlistToAddMedia by rememberSaveable { mutableStateOf<PlaylistEntity?>(null) }
-    var mediaNotInPlaylist by rememberSaveable { mutableStateOf<List<MediaEntity>>(emptyList()) }
-    var isFetchingMedia by rememberSaveable { mutableStateOf(false) }
-    var selectedPlaylistForMenu by rememberSaveable { mutableStateOf<PlaylistEntity?>(null) }
-    var playlistToEdit by rememberSaveable { mutableStateOf<PlaylistEntity?>(null) }
-    var playlistToDelete by rememberSaveable { mutableStateOf<PlaylistEntity?>(null) }
     var showSortDialog by rememberSaveable { mutableStateOf(false) }
 
     //Jump to top of list when list size changes or sort order is changed
@@ -83,14 +77,6 @@ fun PlaylistsScreen(
         }
     }
 
-    //Fetch media not in playlist when picker is shown for playlistToAddMedia
-    LaunchedEffect(playlistToAddMedia) {
-        playlistToAddMedia?.let { playlist ->
-            isFetchingMedia = true
-            mediaNotInPlaylist = viewModel.getMediaNotInPlaylist(playlist.playlistId)
-            isFetchingMedia = false
-        }
-    }
 
     //Search/Sort + Create Playlist
     Column(modifier = Modifier.fillMaxSize()) {
@@ -141,9 +127,19 @@ fun PlaylistsScreen(
                         countText = "${playlistWithCount.itemCount} items",
                         modifier = Modifier.combinedClickable(
                             onClick = { navController.navigate(Screen.PlaylistDetails.createRoute(playlistWithCount.playlist.playlistId)) },
-                            onLongClick = { selectedPlaylistForMenu = playlistWithCount.playlist }
+                            onLongClick = {
+                                playlistActionState.showOptions(
+                                    playlist = playlistWithCount.playlist,
+                                    context = PlaylistActionContext.Playlists(playlistWithCount.playlist)
+                                )
+                            }
                         ),
-                        onMoreClick = { selectedPlaylistForMenu = playlistWithCount.playlist }
+                        onMoreClick = {
+                            playlistActionState.showOptions(
+                                playlist = playlistWithCount.playlist,
+                                context = PlaylistActionContext.Playlists(playlistWithCount.playlist)
+                            )
+                        }
                     )
                 }
             } else {
@@ -154,18 +150,6 @@ fun PlaylistsScreen(
         }
     }
 
-    //Show MediaPicker if user clicks Add Media
-    playlistToAddMedia?.let { currentPlaylist ->
-        MediaPicker(
-            media = mediaNotInPlaylist.filter { !it.isStaleUri },
-            onDismiss = { playlistToAddMedia = null },
-            onConfirm = { mediaIds ->
-                viewModel.addMediaToPlaylists(mediaIds, listOf(currentPlaylist.playlistId))
-                playlistToAddMedia = null
-            }
-        )
-    }
-
     //Show PlaylistFormDialog if user clicks FAB
     if (creatingPlaylist) {
         PlaylistFormDialog(
@@ -173,49 +157,6 @@ fun PlaylistsScreen(
             onConfirm = { playlist ->
                 viewModel.createPlaylist(playlist)
                 creatingPlaylist = false
-            }
-        )
-    }
-
-    //Show options menu if user hits ellipses on playlist
-    selectedPlaylistForMenu?.let { playlist ->
-        ModalBottomSheet(
-            onDismissRequest = { selectedPlaylistForMenu = null },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
-            PlaylistOptionsSheet(
-                title = playlist.name,
-                onDismiss = { selectedPlaylistForMenu = null },
-                actions = listOf(
-                    PlaylistSheetAction(PlaylistOption.EDIT) {
-                        playlistToEdit = playlist
-                    },
-                    PlaylistSheetAction(PlaylistOption.PLAY_NOW) {
-                        onPlayPlaylistClick(playlist.playlistId)
-                    },
-                    PlaylistSheetAction(PlaylistOption.ADD_TO_QUEUE) {
-                        onAddPlaylistToQueueClick(playlist.playlistId)
-                    },
-                    PlaylistSheetAction(PlaylistOption.ADD_MEDIA) {
-                        playlistToAddMedia = playlist
-                    },
-                    PlaylistSheetAction(PlaylistOption.DELETE) {
-                        playlistToDelete = playlist
-                    }
-                )
-            )
-        }
-    }
-
-    //Show PlaylistFormDialog if user clicks Edit
-    playlistToEdit?.let {
-        PlaylistFormDialog(
-            playlistToEdit = playlistToEdit,
-            onDismiss = { playlistToEdit = null },
-            onConfirm = { playlist ->
-                playlistToEdit = null
-                viewModel.editPlaylist(playlist)
             }
         )
     }
@@ -234,20 +175,21 @@ fun PlaylistsScreen(
         )
     }
 
-    //Show delete dialog if user hits delete
-    playlistToDelete?.let { playlist ->
-        ConfirmationDialog(
-            title = "Are you sure you want to delete playlist: \"${playlist.name}\"?",
-            text = "This action cannot be undone",
-            onConfirm = {
-                viewModel.deletePlaylist(playlist)
-                playlistToDelete = null
-            },
-            onDismiss =  {
-                playlistToDelete = null
+    //Shared playlist action overlay host
+    PlaylistActionOverlayHost(
+        state = playlistActionState,
+        loadMediaNotInPlaylist = { viewModel.getMediaNotInPlaylist(it.playlistId) },
+        onAction = { event ->
+            when (event) {
+                is PlaylistActionEvent.PlayNow -> { onPlayPlaylistClick(event.playlistId) }
+                is PlaylistActionEvent.AddToQueue -> { onAddPlaylistToQueueClick(event.playlistId) }
+                is PlaylistActionEvent.PlaylistUpdated -> { viewModel.editPlaylist(event.playlist) }
+                is PlaylistActionEvent.ReorderItems -> { /* Not applicable in this screen */ }
+                is PlaylistActionEvent.MediaAddedToPlaylist -> { viewModel.addMediaToPlaylists(event.mediaIds, listOf(event.playlistId)) }
+                is PlaylistActionEvent.DeletePlaylist -> { viewModel.deletePlaylist(event.playlist) }
             }
-        )
-    }
+        }
+    )
 
     //Show loading screen for potentially long operations
     if (isLoading) {

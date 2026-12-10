@@ -190,6 +190,7 @@ fun MainScreen(
                     onPlayPlaylistClick = { playlistId, startItemId ->
                         mainViewModel.playPlaylist(playlistId, startItemId)
                     },
+                    onAddPlaylistToQueueClick = { mainViewModel.addPlaylistToQueue(it) },
                     onTogglePlayPauseClick = { mainViewModel.togglePlayPause() },
                     isActivePlaylistPlaying = isPlaying,
                     activePlaylistId = activePlaylistId

@@ -14,8 +14,7 @@ import com.devball.jubalaudio.ui.components.menus.MediaOption
 import com.devball.jubalaudio.ui.components.menus.MediaOptionsSheet
 import com.devball.jubalaudio.ui.components.menus.MediaSheetAction
 
-//Displays the active media action overlay
-//Host renders UI and emits events.
+//Displays the active media action overlay. Host renders UI and emits events.
 //Calling screen is responsible for handling those events through its ViewModel.
 @Composable
 fun MediaActionOverlayHost(
@@ -118,8 +117,6 @@ private fun MediaOptionsBottomSheet(
         skipPartiallyExpanded = true
     )
 
-    val availableOptions = overlay.context.availableMediaOptions()
-
     ModalBottomSheet(
         onDismissRequest = { state.dismiss() },
         sheetState = sheetState,
@@ -128,7 +125,7 @@ private fun MediaOptionsBottomSheet(
         MediaOptionsSheet(
             title = overlay.media.title,
             onDismiss = { state.dismiss() },
-            actions = availableOptions.map { option ->
+            actions = overlay.context.availableMediaOptions().map { option ->
                 MediaSheetAction(
                     option = option,
                     onClick = {

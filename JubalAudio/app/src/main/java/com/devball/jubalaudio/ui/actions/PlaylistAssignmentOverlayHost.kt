@@ -28,7 +28,9 @@ fun PlaylistAssignmentOverlayHost(
             PlaylistPicker(
                 playlists = playlists,
                 selectedPlaylistIds = state.selectedPlaylistIds,
-                onTogglePlaylist = state::togglePlaylistSelection,
+                onTogglePlaylist = { playlistId ->
+                    state.togglePlaylistSelection(playlistId)
+                },
                 onCreateClick = { state.showCreatePlaylist() },
                 onDismiss = { state.dismiss() },
                 onConfirm = { selectedIds ->

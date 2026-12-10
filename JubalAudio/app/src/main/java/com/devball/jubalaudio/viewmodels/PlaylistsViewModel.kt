@@ -65,8 +65,4 @@ class PlaylistsViewModel @Inject constructor(
     fun onSortOrderChange(newOrder: PlaylistsSortOrder) = launchWithoutLoading {
         userPreferencesRepository.updatePlaylistsSortOrder(newOrder)
     }
-
-    suspend fun getMediaNotInPlaylist(playlistId: Int): List<MediaEntity> {
-        return playlistRepository.getMediaNotInPlaylist(playlistId)
-    }
 }

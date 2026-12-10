@@ -88,8 +88,4 @@ class PlaylistDetailsViewModel @Inject constructor(
         playlistRepository.updatePlaylistOrder(playlistId, sortedMediaIds)
         showToast("Playlist Order Saved")
     }
-
-    suspend fun getMediaNotInPlaylist(): List<MediaEntity> {
-        return playlistRepository.getMediaNotInPlaylist(playlistId)
-    }
 }
