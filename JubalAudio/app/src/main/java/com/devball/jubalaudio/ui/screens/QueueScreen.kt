@@ -1,6 +1,7 @@
 package com.devball.jubalaudio.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,7 +54,8 @@ fun QueueScreen(
     onMoveUpNextItem: (Int, Int) -> Unit,
     onManualQueueSkipToIndex: (Int) -> Unit,
     onUpNextSkipToIndex: (Int) -> Unit,
-    onRemoveItemAtIndex: (Int, Boolean) -> Unit
+    onRemoveItemAtIndex: (Int, Boolean) -> Unit,
+    onQueueItemLongClick: (Int) -> Unit
 ) {
     BackHandler(onBack = onDismiss)
 
@@ -134,7 +136,17 @@ fun QueueScreen(
                 items = manualQueue,
                 key = { _, item -> item.mediaId }
             ) { index, item ->
-                ReorderableItem(reorderableManualQueueListState, key = item.mediaId) { isDragging ->
+                ReorderableItem(
+                    state = reorderableManualQueueListState,
+                    key = item.mediaId,
+                    modifier = Modifier.combinedClickable(
+                        onClick = {},
+                        onLongClick = {
+                            (item.mediaMetadata.extras?.getString("ORIGINAL_MEDIA_ID")?.toIntOrNull()
+                                ?: item.mediaId.toIntOrNull())?.let { onQueueItemLongClick(it) }
+                        }
+                    )
+                ) { isDragging ->
                     //TODO: Implement dragging indicator (elevation perhaps)
                     SwipeDismissable(
                         modifier = Modifier.animateItem(),
@@ -173,7 +185,17 @@ fun QueueScreen(
                 items = upNext,
                 key = { _, item -> item.mediaId }
             ) { index, item ->
-                ReorderableItem(reorderableUpNextListState, key = item.mediaId) { isDragging ->
+                ReorderableItem(
+                    state = reorderableUpNextListState,
+                    key = item.mediaId,
+                    modifier = Modifier.combinedClickable(
+                        onClick = {},
+                        onLongClick = {
+                            (item.mediaMetadata.extras?.getString("ORIGINAL_MEDIA_ID")?.toIntOrNull()
+                                ?: item.mediaId.toIntOrNull())?.let { onQueueItemLongClick(it) }
+                        }
+                    )
+                ) { isDragging ->
                     //TODO: Implement dragging indicator (elevation perhaps)
                     SwipeDismissable(
                         modifier = Modifier.animateItem(),

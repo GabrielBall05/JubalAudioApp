@@ -33,7 +33,7 @@ import com.devball.jubalaudio.viewmodels.MainViewModel
 
 @Composable
 fun MiniPlayerBar(
-    viewModel: MainViewModel, //TODO: Pass individual items from MainActivity instead of the whole viewmodel
+    viewModel: MainViewModel, //TODO: Should I pass individual items from MainActivity instead of the whole viewmodel?
     onExpand: () -> Unit
 ) {
     val currentMedia by viewModel.currentMediaItem.collectAsStateWithLifecycle()

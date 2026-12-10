@@ -21,12 +21,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
@@ -184,7 +186,7 @@ class MainViewModel @Inject constructor(
         playbackJob = viewModelScope.launch {
             while (true) {
                 controllerManager.updateCurrentPosition()
-                delay(500L) //Tick every 500ms (2 tps)
+                delay(500L.milliseconds) //Tick every 500ms (2 tps)
             }
         }
     }

@@ -54,7 +54,7 @@ class HomeViewModel @Inject constructor(
         //Filter first
         val filtered = if (query.isBlank()) { //Search field empty, show whole list
             media
-        } else { //Only show list where title or creator contains the search query (case insensitive)
+        } else { //Only show list where title or creator contains the search query (case-insensitive)
             media.filter { item ->
                 item.title.contains(query, ignoreCase = true) ||
                 item.creator.contains(query, ignoreCase = true)

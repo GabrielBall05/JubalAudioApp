@@ -7,6 +7,7 @@ import com.devball.jubalaudio.viewmodels.UiActionHandler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 interface PlaylistActionsDelegate {
@@ -18,6 +19,7 @@ interface PlaylistActionsDelegate {
     fun deletePlaylist(playlist: PlaylistEntity)
     fun removeMediaFromPlaylist(mediaIds: List<Int>, playlistId: Int)
     suspend fun getMediaNotInPlaylist(playlistId: Int): List<MediaEntity>
+    suspend fun isMediaInPlaylist(mediaId: Int, playlistId: Int?): Boolean
     fun bindPlaylistActions(handler: UiActionHandler)
 }
 
@@ -64,5 +66,9 @@ class PlaylistActionsDelegateImpl @Inject constructor(
 
     override suspend fun getMediaNotInPlaylist(playlistId: Int): List<MediaEntity> {
         return playlistRepository.getMediaNotInPlaylist(playlistId)
+    }
+
+    override suspend fun isMediaInPlaylist(mediaId: Int, playlistId: Int?): Boolean {
+        return playlistId != null && playlistRepository.isMediaInPlaylist(mediaId, playlistId).first()
     }
 }

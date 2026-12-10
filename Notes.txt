@@ -1,8 +1,5 @@
 TODO:
 
-
-improve ui calls (centralize common dialog/menu logic)
-combine delegate overrides in viewmodels? use case?
 implement mediastore + file/uri resolution
 implement direct metadata editing
 
@@ -10,8 +7,10 @@ instead of consuming manual queue items, just change them to regular items (remo
 	though this may cause issues with having duplicates, so make all items still have unique id (they might already)
 	may also create troubles for FIFO in manual queue - adding to queue should remain FIFO
 
+give queue screen a media actions overlay host instead of using callback to expanded player screen
+	meaning queue screen's media actions (long click for menu + subsequent dialogs) won't require expanded player to handle them
+	gives option to add a queue screen shortcut from somewhere else within the app (ex: miniplayerbar)
 Pager for mini player bar
-hold media item to bring up menu in queue screen list
 kill player on app exit (full swipe away) setting
 pause player on app unfocus setting
 log statements everywhere (and improve its tag/message)

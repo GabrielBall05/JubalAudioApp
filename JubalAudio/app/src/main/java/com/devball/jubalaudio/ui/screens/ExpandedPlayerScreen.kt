@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +65,7 @@ import com.devball.jubalaudio.ui.components.dialogs.PlaylistFormDialog
 import com.devball.jubalaudio.ui.components.dialogs.PlaylistPicker
 import com.devball.jubalaudio.viewmodels.MainViewModel
 import com.devball.jubalaudio.ui.modifiers.indicatorBorder
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,6 +105,9 @@ fun ExpandedPlayerScreen(
     //Slider states
     var sliderPosition by remember { mutableFloatStateOf(0F) }
     var isDragging by remember { mutableStateOf(false) }
+
+    //Scopes
+    val scope = rememberCoroutineScope()
 
     //Sync slider with actual position unless user is dragging it
     LaunchedEffect(currentPosition) { if (!isDragging) sliderPosition = currentPosition.toFloat() }
@@ -383,6 +388,19 @@ fun ExpandedPlayerScreen(
                         onUpNextSkipToIndex = { viewModel.upNextSkipToIndex(it) },
                         onRemoveItemAtIndex = { index, isManual ->
                             viewModel.removeItemAtIndex(index, isManual)
+                        },
+                        onQueueItemLongClick = { mediaId ->
+                            scope.launch {
+                                val mediaEntity = viewModel.getMediaEntityById(mediaId) ?: return@launch
+                                val isInCurrentPlaylist = viewModel.isMediaInPlaylist(mediaId, currentPlaylist?.playlistId)
+                                mediaActionState.showOptions(
+                                    media = mediaEntity,
+                                    context = MediaActionContext.Player(
+                                        currentPlaylist = currentPlaylist,
+                                        isMediaInCurrentPlaylist = isInCurrentPlaylist
+                                    )
+                                )
+                            }
                         }
                     )
                 }

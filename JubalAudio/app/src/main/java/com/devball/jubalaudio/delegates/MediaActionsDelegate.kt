@@ -12,6 +12,7 @@ interface MediaActionsDelegate {
     fun updateCreatorBulk(creator: String, ids: List<Int>)
     fun updateArtworkBulk(artworkUri: String?, ids: List<Int>)
     fun relinkMedia(mediaId: Int, newUri: Uri)
+    suspend fun getMediaEntityById(id: Int): MediaEntity?
     fun bindMediaActions(handler: UiActionHandler)
 }
 
@@ -46,5 +47,9 @@ class MediaActionsDelegateImpl @Inject constructor(
     override fun relinkMedia(mediaId: Int, newUri: Uri) = handler().launchWithoutLoading {
         mediaRepository.relinkMedia(mediaId, newUri)
         handler().showToast("File re-linked successfully")
+    }
+
+    override suspend fun getMediaEntityById(id: Int): MediaEntity? {
+        return mediaRepository.getMediaById(id)
     }
 }

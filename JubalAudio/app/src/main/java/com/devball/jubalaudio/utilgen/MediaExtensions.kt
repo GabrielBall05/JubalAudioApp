@@ -1,5 +1,6 @@
 package com.devball.jubalaudio.utilgen
 
+import androidx.media3.common.MediaItem
 import com.devball.jubalaudio.data.local.entity.MediaEntity
 
 //Returns the common creator if all items in the list share the same one, otherwise returns an empty string.
@@ -13,7 +14,6 @@ fun List<MediaEntity>.getCommonCreatorForIds(ids: List<Int>): String {
     if (ids.isEmpty()) return ""
     return filter { it.mediaId in ids }.getCommonCreator()
 }
-
 
 //Returns the common artwork URI if all items in the list share the same one, otherwise returns null.
 fun List<MediaEntity>.getCommonArtwork(): String? {

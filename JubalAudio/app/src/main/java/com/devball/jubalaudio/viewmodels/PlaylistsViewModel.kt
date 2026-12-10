@@ -40,7 +40,7 @@ class PlaylistsViewModel @Inject constructor(
         //Filter first
         val filtered = if (query.isBlank()) //Search field empty, show whole list
             playlists
-        else { //Only show list where name or description (if exists) contains query (case insensitive)
+        else { //Only show list where name or description (if exists) contains query (case-insensitive)
             playlists.filter { item ->
                 item.playlist.name.contains(query, ignoreCase = true) ||
                 (item.playlist.description?.contains(query, ignoreCase = true) ?: false)

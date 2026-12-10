@@ -55,7 +55,7 @@ class PlaylistDetailsViewModel @Inject constructor(
     var filteredMedia = combine(playlistMedia, searchQuery) { media, query ->
         if (query.isBlank()) //Search field empty, show whole list
             media
-        else { //Only show list where title or creator contains query (case insensitive)
+        else { //Only show list where title or creator contains query (case-insensitive)
             media.filter { item ->
                 item.title.contains(query, ignoreCase = true) ||
                 item.creator.contains(query, ignoreCase = true)
