@@ -50,6 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devball.jubalaudio.data.local.entity.MediaEntity
+import com.devball.jubalaudio.ui.actions.media.MediaActionContext
+import com.devball.jubalaudio.ui.actions.media.MediaActionEvent
+import com.devball.jubalaudio.ui.actions.media.MediaActionOverlayHost
+import com.devball.jubalaudio.ui.actions.media.rememberMediaActionUiState
 import com.devball.jubalaudio.ui.components.bars.BulkActionsBar
 import com.devball.jubalaudio.ui.components.layout.EmptyMessage
 import com.devball.jubalaudio.ui.components.bars.ExpandableTopBar
@@ -70,7 +74,9 @@ import com.devball.jubalaudio.utilgen.MediaSortOrder
 import com.devball.jubalaudio.viewmodels.events.ObserveUiEvents
 import com.devball.jubalaudio.ui.utilui.PullToRefresh
 import com.devball.jubalaudio.ui.modifiers.indicatorBorder
+import com.devball.jubalaudio.utilgen.getCommonArtwork
 import com.devball.jubalaudio.utilgen.getCommonArtworkForIds
+import com.devball.jubalaudio.utilgen.getCommonCreator
 import com.devball.jubalaudio.utilgen.getCommonCreatorForIds
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,19 +99,20 @@ fun HomeScreen(
     val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val allStaleMedia by viewModel.allStaleMedia.collectAsStateWithLifecycle()
-    val staleListForDisplay by remember { derivedStateOf { mediaList.filter { it.isStaleUri } } }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    //Media action UI state
+    val mediaActionState = rememberMediaActionUiState()
+
+    //Other screen-specific dialog/workflow states
+    var idsToAddToPlaylists by rememberSaveable { mutableStateOf<List<Int>>(emptyList()) }
+    var showSortDialog by rememberSaveable { mutableStateOf(false) }
+    var creatingPlaylist by rememberSaveable { mutableStateOf(false) }
+
     val listState = rememberLazyListState()
     val mediaMap = remember(mediaList) { mediaList.associateBy { it.mediaId } }
 
-    var idsToDelete by rememberSaveable { mutableStateOf<List<Int>>(emptyList()) }
-    var idsToAddToPlaylists by rememberSaveable { mutableStateOf<List<Int>>(emptyList()) }
-    var selectedMediaItemForMenu by rememberSaveable { mutableStateOf<MediaEntity?>(null) }
-    var mediaToEdit by rememberSaveable { mutableStateOf<MediaEntity?>(null) }
-    var idsToEdit by rememberSaveable { mutableStateOf<List<Int>>(emptyList()) }
-    var showSortDialog by rememberSaveable { mutableStateOf(false) }
-    var creatingPlaylist by rememberSaveable { mutableStateOf(false) }
+    //States for handling stale items
+    val staleListForDisplay by remember { derivedStateOf { mediaList.filter { it.isStaleUri } } }
     var mediaIdToRelink by rememberSaveable { mutableStateOf<Int?>(null) }
     var showOnlyStale by rememberSaveable { mutableStateOf(false) }
 
@@ -192,17 +199,28 @@ fun HomeScreen(
                 onToggleAllClick = { viewModel.toggleSelectAll() },
                 onClearSelectionClick = { viewModel.clearSelection() }
             ) {
-                IconButton(onClick = { idsToEdit = selectedIds.toList() }) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit")
+                //Edit Selection
+                IconButton(onClick = {
+                    val selectedMedia = mediaList.filter { it.mediaId in selectedIds }
+                    mediaActionState.showEditSelection(
+                        mediaItems = selectedMedia,
+                        commonCreator = mediaList.getCommonCreator(),
+                        commonArtwork = mediaList.getCommonArtwork()
+                    )
+                }) {
+                    Icon(Icons.Default.Edit, contentDescription = "Edit Selection")
                 }
+                //Add Selection to Playlist
                 IconButton(onClick = { idsToAddToPlaylists = selectedIds.toList() }) {
-                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Add To Playlist")
+                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Add Selection To Playlist")
                 }
+                //Add Selection to Queue
                 IconButton(onClick = { onAddToQueueClick(selectedIds.mapNotNull { id -> mediaMap[id] }) }) {
                     Icon(Icons.Default.AddToQueue, contentDescription = "Add Selection to Queue")
                 }
-                IconButton(onClick = { idsToDelete = selectedIds.toList() }) {
-                    Icon(Icons.Default.DeleteForever, tint = MaterialTheme.colorScheme.error, contentDescription = "Delete")
+                //Delete Selection
+                IconButton(onClick = { mediaActionState.showDeleteConfirmation(mediaList.filter { it.mediaId in selectedIds }) }) {
+                    Icon(Icons.Default.DeleteForever, tint = MaterialTheme.colorScheme.error, contentDescription = "Delete Selection")
                 }
             }
         } else {
@@ -220,7 +238,7 @@ fun HomeScreen(
                     text = "The following have invalid file paths.\nFix using relink buttons or delete."
                 )
                 TextButton(
-                    onClick = { idsToDelete = allStaleMedia.map { it.mediaId } },
+                    onClick = { mediaActionState.showDeleteConfirmation(allStaleMedia) },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
                 ) {
@@ -261,7 +279,7 @@ fun HomeScreen(
                                     isSelected = selectedIds.contains(media.mediaId),
                                     onSelect = { viewModel.toggleSelection(media.mediaId) },
                                     constrainSelectToCheckbox = false,
-                                    onMoreClick = { selectedMediaItemForMenu = media }
+                                    onMoreClick = { mediaActionState.showOptions(media, context = MediaActionContext.Library) }
                                 )
                             } else { //Show error list item when uri is stale
                                 StaleUriListItem(
@@ -270,7 +288,7 @@ fun HomeScreen(
                                         mediaIdToRelink = media.mediaId
                                         relinkLauncher.launch(arrayOf("audio/*"))
                                     },
-                                    onDeleteClick = { idsToDelete = listOf(media.mediaId) }
+                                    onDeleteClick = { mediaActionState.showDeleteConfirmation(listOf(media)) }
                                 )
                             }
                         }
@@ -280,66 +298,39 @@ fun HomeScreen(
         }
     }
 
-
-    //Show options menu if user hits ellipsis on a media item
-    selectedMediaItemForMenu?.let { media ->
-        ModalBottomSheet(
-            onDismissRequest = { selectedMediaItemForMenu = null },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
-            MediaOptionsSheet(
-                title = media.title,
-                onDismiss = { selectedMediaItemForMenu = null },
-                actions = listOf(
-                    MediaSheetAction(MediaOption.EDIT) {
-                        mediaToEdit = media
-                    },
-                    MediaSheetAction(MediaOption.PLAY_NOW) {
-                        onPlayMediaClick(media)
-                    },
-                    MediaSheetAction(MediaOption.ADD_TO_QUEUE) {
-                        onAddToQueueClick(listOf(media))
-                    },
-                    MediaSheetAction(MediaOption.ADD_TO_PLAYLIST) {
-                        idsToAddToPlaylists = listOf(media.mediaId)
-                    },
-                    MediaSheetAction(MediaOption.DELETE) {
-                        idsToDelete = listOf(media.mediaId)
-                    }
-                )
-            )
-        }
-    }
-
-    //Show edit dialog if user hit edit (single)
-    mediaToEdit?.let { media ->
-        EditMediaDialog(
-            media = media,
-            onDismiss = { mediaToEdit = null },
-            onConfirm = { updatedMedia ->
-                mediaToEdit = null
-                viewModel.updateMediaItem(updatedMedia)
+    //Show SortOrderDialog if user clicks Sort button
+    if (showSortDialog) {
+        SortOrderDialog(
+            title = "Sort Media By",
+            options = MediaSortOrder.entries.toTypedArray(),
+            currentSelection = sortOrder,
+            onDismiss = { showSortDialog = false },
+            onOptionSelected = { option ->
+                showSortDialog = false
+                viewModel.onSortOrderChange(option)
             }
         )
     }
 
-    //Show edit dialog if user hit edit (bulk)
-    if (idsToEdit.isNotEmpty()) {
-        if (idsToEdit.size == 1) {
-            mediaToEdit = mediaList.first { it.mediaId == idsToEdit[0] }
-            idsToEdit = emptyList()
-        } else {
-            EditMediaBulkDialog(
-                itemCount = idsToEdit.size,
-                commonCreator = mediaList.getCommonCreatorForIds(idsToEdit),
-                commonArtwork = mediaList.getCommonArtworkForIds(idsToEdit),
-                onDismiss = { idsToEdit = emptyList() },
-                onConfirmCreator = { viewModel.updateCreatorBulk(it, idsToEdit) },
-                onConfirmArtwork = { viewModel.updateArtworkBulk(it, idsToEdit) }
-            )
+    //Media action overlay host for handling media-related dialogs
+    MediaActionOverlayHost(
+        state = mediaActionState,
+        onAction = { event ->
+            when (event) {
+                is MediaActionEvent.PlayNow -> { onPlayMediaClick(event.media) }
+                is MediaActionEvent.AddToQueue -> { onAddToQueueClick(event.media) }
+                is MediaActionEvent.AddToPlaylists -> { idsToAddToPlaylists = event.mediaIds }
+                is MediaActionEvent.MediaUpdated -> { viewModel.updateMediaItem(event.media) }
+                is MediaActionEvent.CreatorBulkUpdated -> { viewModel.updateCreatorBulk(event.creator, event.mediaIds) }
+                is MediaActionEvent.ArtworkBulkUpdated ->  { viewModel.updateArtworkBulk(event.artworkUri, event.mediaIds) }
+                is MediaActionEvent.DeleteMedia -> {
+                    viewModel.deleteMediaByIds(event.mediaIds)
+                    viewModel.clearSelection()
+                }
+                is MediaActionEvent.RemoveMediaFromPlaylist -> { /* Not applicable in this screen */ }
+            }
         }
-    }
+    )
 
     //Show PlaylistPicker if user clicks Add to Playlist (bulk or single)
     if (idsToAddToPlaylists.isNotEmpty()) {
@@ -359,40 +350,8 @@ fun HomeScreen(
         PlaylistFormDialog(
             onDismiss = { creatingPlaylist = false },
             onConfirm = { playlist ->
-                viewModel.createPlaylist(playlist, idsToAddToPlaylists.ifEmpty { emptyList() })
+                viewModel.createPlaylist(playlist, idsToAddToPlaylists)
                 creatingPlaylist = false
-            }
-        )
-    }
-
-    //Show SortOrderDialog if user clicks Sort button
-    if (showSortDialog) {
-        SortOrderDialog(
-            title = "Sort Media By",
-            options = MediaSortOrder.entries.toTypedArray(),
-            currentSelection = sortOrder,
-            onDismiss = { showSortDialog = false },
-            onOptionSelected = { option ->
-                showSortDialog = false
-                viewModel.onSortOrderChange(option)
-            }
-        )
-    }
-
-    //Show delete confirmation dialog if user hit delete
-    if (idsToDelete.isNotEmpty()) {
-        val text = when {
-            idsToDelete.size == 1 -> "\"${mediaList.first { it.mediaId == idsToDelete[0] }.title}\""
-            else -> "these ${idsToDelete.size} items"
-        }
-        ConfirmationDialog(
-            title = "Are you sure you want to delete $text from your library?",
-            text = "This action cannot be undone",
-            onDismiss = { idsToDelete = emptyList() },
-            onConfirm = {
-                viewModel.deleteMediaByIds(idsToDelete)
-                idsToDelete = emptyList()
-                viewModel.clearSelection()
             }
         )
     }

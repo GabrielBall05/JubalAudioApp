@@ -2,10 +2,18 @@ TODO:
 
 
 improve ui calls (centralize common dialog/menu logic)
+combine delegate overrides in viewmodels? use case?
 implement mediastore + file/uri resolution
 implement direct metadata editing
 
+instead of consuming manual queue items, just change them to regular items (remove bool)
+	though this may cause issues with having duplicates, so make all items still have unique id (they might already)
+	may also create troubles for FIFO in manual queue - adding to queue should remain FIFO
 
+Pager for mini player bar
+hold media item to bring up menu in queue screen list
+kill player on app exit (full swipe away) setting
+pause player on app unfocus setting
 log statements everywhere (and improve its tag/message)
 when copying/storing images, maybe try to make sure there are no duplicated or orphaned images to save space on phone
 snackbars instead of toasts

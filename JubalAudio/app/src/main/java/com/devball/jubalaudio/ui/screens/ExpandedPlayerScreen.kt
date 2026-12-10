@@ -52,6 +52,11 @@ import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.devball.jubalaudio.data.local.entity.MediaEntity
+import com.devball.jubalaudio.ui.actions.media.MediaActionContext
+import com.devball.jubalaudio.ui.actions.media.MediaActionEvent
+import com.devball.jubalaudio.ui.actions.media.MediaActionOverlayHost
+import com.devball.jubalaudio.ui.actions.media.rememberMediaActionUiState
 import com.devball.jubalaudio.ui.components.player.PlayerPager
 import com.devball.jubalaudio.ui.components.dialogs.ConfirmationDialog
 import com.devball.jubalaudio.ui.components.dialogs.PlaylistFormDialog
@@ -84,20 +89,21 @@ fun ExpandedPlayerScreen(
     val manualQueue by viewModel.manualQueue.collectAsStateWithLifecycle()
     val upNext by viewModel.upNext.collectAsStateWithLifecycle()
 
-    //Collect data states from viewmodel
+    //Collect other states from viewmodel
     val availablePlaylists by viewModel.availablePlaylists.collectAsStateWithLifecycle()
     val currentPlaylist by viewModel.currentPlaylist.collectAsStateWithLifecycle()
     val isCurrentMediaInCurrentPlaylist by viewModel.isCurrentMediaInCurrentPlaylist.collectAsStateWithLifecycle()
 
+    //Media action UI state
+    val mediaActionState = rememberMediaActionUiState()
+    var actionMedia by rememberSaveable { mutableStateOf<MediaEntity?>(null) }
+
+    //Other screen-specific dialog/workflow states
     var showQueueScreen by rememberSaveable { mutableStateOf(false) }
-    var showMediaItemMenu by rememberSaveable { mutableStateOf(false) }
     var showPlaylistPicker by rememberSaveable { mutableStateOf(false) }
     var showPlaylistForm by rememberSaveable { mutableStateOf(false) }
-    var showRemoveConfirmation by rememberSaveable { mutableStateOf(false) }
 
-    //Sheet states
     val queueSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val optionsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     //Slider states
     var sliderPosition by remember { mutableFloatStateOf(0F) }
@@ -154,7 +160,15 @@ fun ExpandedPlayerScreen(
                 )
 
                 //Options Menu
-                IconButton(onClick = { showMediaItemMenu = true }) {
+                IconButton(onClick = {
+                    currentMediaEntity?.let { media ->
+                        actionMedia = media
+                        mediaActionState.showOptions(
+                            media = media,
+                            context = MediaActionContext.Player(currentPlaylist, isCurrentMediaInCurrentPlaylist)
+                        )
+                    }
+                }) {
                     Icon(
                         modifier = Modifier.size(32.dp),
                         imageVector = Icons.Default.MoreVert,
@@ -387,34 +401,31 @@ fun ExpandedPlayerScreen(
             }
         }
 
-        //Show options menu if user hits ellipsis and the media entity is available
-        if (showMediaItemMenu) currentMediaEntity?.let { media ->
-            ModalBottomSheet(
-                onDismissRequest = { showMediaItemMenu = false },
-                sheetState = optionsSheetState,
-                containerColor = MaterialTheme.colorScheme.surface
-            ) {
-                MediaOptionsSheet(
-                    title = media.title,
-                    onDismiss = { showMediaItemMenu = false },
-                    actions = listOf(
-                        /* TODO: Add Edit option when tag editing is done (should also attempt to edit timeline items after edits) */
-                        MediaSheetAction(MediaOption.ADD_TO_QUEUE) {
-                            viewModel.addMediaToQueue(listOf(media))
-                        },
-                        MediaSheetAction(MediaOption.ADD_TO_PLAYLIST) {
-                            showPlaylistPicker = true
-                        },
-                        MediaSheetAction(MediaOption.REMOVE_FROM_PLAYLIST) {
-                            showRemoveConfirmation = true
-                        }
-                    )
-                )
+        //Media action overlay host for handling media-related dialogs
+        MediaActionOverlayHost(
+            state = mediaActionState,
+            onAction = { event ->
+                when (event) {
+                    is MediaActionEvent.PlayNow -> { /* Not applicable in this screen */ }
+                    is MediaActionEvent.AddToQueue -> { viewModel.addMediaToQueue(event.media) }
+                    is MediaActionEvent.AddToPlaylists -> { showPlaylistPicker = true }
+                    is MediaActionEvent.MediaUpdated -> { viewModel.updateMediaItem(event.media) }
+                    is MediaActionEvent.CreatorBulkUpdated -> { /* Not applicable in this screen */ }
+                    is MediaActionEvent.ArtworkBulkUpdated ->  { /* Not applicable in this screen */ }
+                    is MediaActionEvent.DeleteMedia -> { /* Not applicable in this screen */ }
+                    is MediaActionEvent.RemoveMediaFromPlaylist -> {
+                        viewModel.removeMediaFromPlaylist(event.mediaIds, event.playlistId)
+                    }
+                }
             }
-        }
+        )
+
+        //TODO: VERY IMPORTANT | ONCE PLAYLIST PICKER + PLAYLIST FORM HANDLING HAS BEEN CENTRALIZED,
+        //TODO: ENSURE THIS CONTINUES USING actionMedia BECAUSE IT SHOULD USE THE MEDIA ENTITY THAT
+        //TODO: IS ORIGINALLY ASSOCIATED WITH THE MEDIA ACTION MENU, NOT THE CURRENTLY PLAYING MEDIA
 
         //Show playlist picker if user hits add to playlist
-        if (showPlaylistPicker) currentMediaEntity?.let { media ->
+        if (showPlaylistPicker) actionMedia?.let { media ->
             PlaylistPicker(
                 playlists = availablePlaylists,
                 onDismiss = { showPlaylistPicker = false },
@@ -437,29 +448,13 @@ fun ExpandedPlayerScreen(
                     showPlaylistPicker = true
                 },
                 onConfirm = { newPlaylist ->
-                    currentMediaEntity?.let { media ->
+                    actionMedia?.let { media ->
                         viewModel.createPlaylist(newPlaylist, listOf(media.mediaId))
                     }
                     showPlaylistForm = false
                     showPlaylistPicker = true
                 }
             )
-        }
-
-        //Show confirmation dialog if user hits remove from playlist and both the current media entity and playlist is available
-        if (showRemoveConfirmation) currentMediaEntity?.let { media ->
-            currentPlaylist?.let { playlist ->
-                ConfirmationDialog(
-                    title = "Are you sure you want to remove ${media.title} from \"${playlist.name}\"?",
-                    text = "You can always re-add it",
-                    confirmText = "Remove",
-                    onDismiss = { showRemoveConfirmation = false },
-                    onConfirm = {
-                        viewModel.removeMediaFromPlaylist(listOf(media.mediaId), playlist.playlistId)
-                        showRemoveConfirmation = false
-                    }
-                )
-            }
         }
     }
 }
