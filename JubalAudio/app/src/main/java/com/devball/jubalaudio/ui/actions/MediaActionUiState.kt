@@ -1,4 +1,4 @@
-package com.devball.jubalaudio.ui.actions.media
+package com.devball.jubalaudio.ui.actions
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -94,7 +94,6 @@ sealed interface MediaActionEvent {
 //Manages presentation state only. No knowledge of ViewModels, repositories, navigation, or business operations.
 @Stable
 class MediaActionUiState {
-
     var overlay by mutableStateOf<MediaActionOverlay>(MediaActionOverlay.None)
         private set
 
@@ -112,7 +111,7 @@ class MediaActionUiState {
         overlay = MediaActionOverlay.Edit(media)
     }
 
-    //Opens either the single-item edit dialog or the bulk edit dialog depending on the number of selected media items.
+    //Opens either the single-item edit dialog or the bulk edit dialog depending on the number of selected media items
     fun showEditSelection(
         mediaItems: List<MediaEntity>,
         commonCreator: String = "",

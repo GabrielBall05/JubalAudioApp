@@ -36,7 +36,7 @@ class PlaylistActionsDelegateImpl @Inject constructor(
 
     override fun createPlaylist(playlist: PlaylistEntity, mediaIdsContext: List<Int>) = handler().launchWithoutLoading {
         playlistRepository.insertPlaylist(playlist)
-        if (mediaIdsContext.isNotEmpty()) refreshAvailablePlaylists(mediaIdsContext)
+        if (mediaIdsContext.isNotEmpty()) _availablePlaylists.value = playlistRepository.getPlaylistsNotHavingMediaList(mediaIdsContext)
         handler().showToast("Playlist created")
     }
 

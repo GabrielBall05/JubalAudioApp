@@ -53,17 +53,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devball.jubalaudio.data.local.entity.MediaEntity
-import com.devball.jubalaudio.ui.actions.media.MediaActionContext
-import com.devball.jubalaudio.ui.actions.media.MediaActionEvent
-import com.devball.jubalaudio.ui.actions.media.MediaActionOverlayHost
-import com.devball.jubalaudio.ui.actions.media.rememberMediaActionUiState
+import com.devball.jubalaudio.ui.actions.MediaActionContext
+import com.devball.jubalaudio.ui.actions.MediaActionEvent
+import com.devball.jubalaudio.ui.actions.MediaActionOverlayHost
+import com.devball.jubalaudio.ui.actions.PlaylistAssignmentOverlayHost
+import com.devball.jubalaudio.ui.actions.rememberMediaActionUiState
+import com.devball.jubalaudio.ui.actions.rememberPlaylistAssignmentUiState
 import com.devball.jubalaudio.ui.components.player.PlayerPager
-import com.devball.jubalaudio.ui.components.dialogs.ConfirmationDialog
 import com.devball.jubalaudio.ui.components.dialogs.PlaylistFormDialog
 import com.devball.jubalaudio.ui.components.dialogs.PlaylistPicker
-import com.devball.jubalaudio.ui.components.menus.MediaOption
-import com.devball.jubalaudio.ui.components.menus.MediaOptionsSheet
-import com.devball.jubalaudio.ui.components.menus.MediaSheetAction
 import com.devball.jubalaudio.viewmodels.MainViewModel
 import com.devball.jubalaudio.ui.modifiers.indicatorBorder
 
@@ -94,16 +92,13 @@ fun ExpandedPlayerScreen(
     val currentPlaylist by viewModel.currentPlaylist.collectAsStateWithLifecycle()
     val isCurrentMediaInCurrentPlaylist by viewModel.isCurrentMediaInCurrentPlaylist.collectAsStateWithLifecycle()
 
-    //Media action UI state
+    //Immutable states
     val mediaActionState = rememberMediaActionUiState()
-    var actionMedia by rememberSaveable { mutableStateOf<MediaEntity?>(null) }
+    val playlistAssignmentState = rememberPlaylistAssignmentUiState()
+    val queueSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     //Other screen-specific dialog/workflow states
     var showQueueScreen by rememberSaveable { mutableStateOf(false) }
-    var showPlaylistPicker by rememberSaveable { mutableStateOf(false) }
-    var showPlaylistForm by rememberSaveable { mutableStateOf(false) }
-
-    val queueSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     //Slider states
     var sliderPosition by remember { mutableFloatStateOf(0F) }
@@ -112,18 +107,12 @@ fun ExpandedPlayerScreen(
     //Sync slider with actual position unless user is dragging it
     LaunchedEffect(currentPosition) { if (!isDragging) sliderPosition = currentPosition.toFloat() }
 
-    //Refresh playlists when the picker is opened for the current media item
-    LaunchedEffect(showPlaylistPicker, currentMediaEntity) {
-        if (showPlaylistPicker) currentMediaEntity?.let { viewModel.refreshAvailablePlaylists(listOf(it.mediaId)) }
-    }
-
-    val screenOnModifier = if (keepScreenOn) Modifier.keepScreenOn() else Modifier
 
     //Screen UI
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .then(screenOnModifier) //Apply keep screen on setting
+            .then(if (keepScreenOn) Modifier.keepScreenOn() else Modifier) //Apply keep screen on setting
     ) {
         Column(
             modifier = Modifier
@@ -162,7 +151,6 @@ fun ExpandedPlayerScreen(
                 //Options Menu
                 IconButton(onClick = {
                     currentMediaEntity?.let { media ->
-                        actionMedia = media
                         mediaActionState.showOptions(
                             media = media,
                             context = MediaActionContext.Player(currentPlaylist, isCurrentMediaInCurrentPlaylist)
@@ -408,7 +396,7 @@ fun ExpandedPlayerScreen(
                 when (event) {
                     is MediaActionEvent.PlayNow -> { /* Not applicable in this screen */ }
                     is MediaActionEvent.AddToQueue -> { viewModel.addMediaToQueue(event.media) }
-                    is MediaActionEvent.AddToPlaylists -> { showPlaylistPicker = true }
+                    is MediaActionEvent.AddToPlaylists -> { playlistAssignmentState.showPicker(event.mediaIds) }
                     is MediaActionEvent.MediaUpdated -> { viewModel.updateMediaItem(event.media) }
                     is MediaActionEvent.CreatorBulkUpdated -> { /* Not applicable in this screen */ }
                     is MediaActionEvent.ArtworkBulkUpdated ->  { /* Not applicable in this screen */ }
@@ -420,42 +408,20 @@ fun ExpandedPlayerScreen(
             }
         )
 
-        //TODO: VERY IMPORTANT | ONCE PLAYLIST PICKER + PLAYLIST FORM HANDLING HAS BEEN CENTRALIZED,
-        //TODO: ENSURE THIS CONTINUES USING actionMedia BECAUSE IT SHOULD USE THE MEDIA ENTITY THAT
-        //TODO: IS ORIGINALLY ASSOCIATED WITH THE MEDIA ACTION MENU, NOT THE CURRENTLY PLAYING MEDIA
-
-        //Show playlist picker if user hits add to playlist
-        if (showPlaylistPicker) actionMedia?.let { media ->
-            PlaylistPicker(
-                playlists = availablePlaylists,
-                onDismiss = { showPlaylistPicker = false },
-                onCreateClick = {
-                    showPlaylistPicker = false
-                    showPlaylistForm = true
-                },
-                onConfirm = { selectedIds ->
-                    viewModel.addMediaToPlaylists(listOf(media.mediaId), selectedIds)
-                    showPlaylistPicker = false
-                }
-            )
-        }
-
-        //Show playlist form if user hits create playlist from playlist picker
-        if (showPlaylistForm) {
-            PlaylistFormDialog(
-                onDismiss = {
-                    showPlaylistForm = false
-                    showPlaylistPicker = true
-                },
-                onConfirm = { newPlaylist ->
-                    actionMedia?.let { media ->
-                        viewModel.createPlaylist(newPlaylist, listOf(media.mediaId))
-                    }
-                    showPlaylistForm = false
-                    showPlaylistPicker = true
-                }
-            )
-        }
+        //Playlist assignment overlay host for handling adding media to playlists dialog tree
+        PlaylistAssignmentOverlayHost(
+            state = playlistAssignmentState,
+            playlists = availablePlaylists,
+            onRefreshPlaylists = { mediaIds ->
+                viewModel.refreshAvailablePlaylists(mediaIds)
+            },
+            onAddMediaToPlaylists = { mediaIds, playlistIds ->
+                viewModel.addMediaToPlaylists(mediaIds, playlistIds)
+            },
+            onCreatePlaylist = { playlist, mediaIds ->
+                viewModel.createPlaylist(playlist, mediaIds)
+            }
+        )
     }
 }
 

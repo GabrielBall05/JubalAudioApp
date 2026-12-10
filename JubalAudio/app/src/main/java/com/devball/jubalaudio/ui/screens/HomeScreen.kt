@@ -31,10 +31,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -50,34 +48,28 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devball.jubalaudio.data.local.entity.MediaEntity
-import com.devball.jubalaudio.ui.actions.media.MediaActionContext
-import com.devball.jubalaudio.ui.actions.media.MediaActionEvent
-import com.devball.jubalaudio.ui.actions.media.MediaActionOverlayHost
-import com.devball.jubalaudio.ui.actions.media.rememberMediaActionUiState
+import com.devball.jubalaudio.ui.actions.MediaActionContext
+import com.devball.jubalaudio.ui.actions.MediaActionEvent
+import com.devball.jubalaudio.ui.actions.MediaActionOverlayHost
+import com.devball.jubalaudio.ui.actions.PlaylistAssignmentOverlayHost
+import com.devball.jubalaudio.ui.actions.rememberMediaActionUiState
+import com.devball.jubalaudio.ui.actions.rememberPlaylistAssignmentUiState
 import com.devball.jubalaudio.ui.components.bars.BulkActionsBar
 import com.devball.jubalaudio.ui.components.layout.EmptyMessage
 import com.devball.jubalaudio.ui.components.bars.ExpandableTopBar
-import com.devball.jubalaudio.ui.components.dialogs.ConfirmationDialog
-import com.devball.jubalaudio.ui.components.dialogs.EditMediaBulkDialog
-import com.devball.jubalaudio.ui.components.dialogs.EditMediaDialog
 import com.devball.jubalaudio.ui.components.dialogs.LoadingDialog
 import com.devball.jubalaudio.ui.components.dialogs.PlaylistFormDialog
 import com.devball.jubalaudio.ui.components.dialogs.PlaylistPicker
 import com.devball.jubalaudio.ui.components.dialogs.SortOrderDialog
 import com.devball.jubalaudio.ui.components.listitems.MediaListItemSelectable
 import com.devball.jubalaudio.ui.components.listitems.StaleUriListItem
-import com.devball.jubalaudio.ui.components.menus.MediaOption
-import com.devball.jubalaudio.ui.components.menus.MediaOptionsSheet
-import com.devball.jubalaudio.ui.components.menus.MediaSheetAction
 import com.devball.jubalaudio.viewmodels.HomeViewModel
 import com.devball.jubalaudio.utilgen.MediaSortOrder
 import com.devball.jubalaudio.viewmodels.events.ObserveUiEvents
 import com.devball.jubalaudio.ui.utilui.PullToRefresh
 import com.devball.jubalaudio.ui.modifiers.indicatorBorder
 import com.devball.jubalaudio.utilgen.getCommonArtwork
-import com.devball.jubalaudio.utilgen.getCommonArtworkForIds
 import com.devball.jubalaudio.utilgen.getCommonCreator
-import com.devball.jubalaudio.utilgen.getCommonCreatorForIds
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,18 +92,16 @@ fun HomeScreen(
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val allStaleMedia by viewModel.allStaleMedia.collectAsStateWithLifecycle()
 
-    //Media action UI state
+    //Immutable states
     val mediaActionState = rememberMediaActionUiState()
+    val playlistAssignmentState = rememberPlaylistAssignmentUiState()
+    val listState = rememberLazyListState()
 
     //Other screen-specific dialog/workflow states
-    var idsToAddToPlaylists by rememberSaveable { mutableStateOf<List<Int>>(emptyList()) }
     var showSortDialog by rememberSaveable { mutableStateOf(false) }
-    var creatingPlaylist by rememberSaveable { mutableStateOf(false) }
-
-    val listState = rememberLazyListState()
     val mediaMap = remember(mediaList) { mediaList.associateBy { it.mediaId } }
 
-    //States for handling stale items
+    //Stale item states
     val staleListForDisplay by remember { derivedStateOf { mediaList.filter { it.isStaleUri } } }
     var mediaIdToRelink by rememberSaveable { mutableStateOf<Int?>(null) }
     var showOnlyStale by rememberSaveable { mutableStateOf(false) }
@@ -133,11 +123,6 @@ fun HomeScreen(
     //Jump to top of list when list size changes, sort order is changed, or stale list only toggled
     LaunchedEffect(mediaList.size, sortOrder, showOnlyStale) {
         if (mediaList.isNotEmpty()) listState.scrollToItem(0)
-    }
-
-    //Refresh available playlists when the selection for playlist addition is set
-    LaunchedEffect(idsToAddToPlaylists, availablePlaylists.size) {
-        if (idsToAddToPlaylists.isNotEmpty()) viewModel.refreshAvailablePlaylists(idsToAddToPlaylists)
     }
 
     //Reset stale filter if all stale items are resolved
@@ -211,7 +196,7 @@ fun HomeScreen(
                     Icon(Icons.Default.Edit, contentDescription = "Edit Selection")
                 }
                 //Add Selection to Playlist
-                IconButton(onClick = { idsToAddToPlaylists = selectedIds.toList() }) {
+                IconButton(onClick = { playlistAssignmentState.showPicker(selectedIds.toList()) }) {
                     Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Add Selection To Playlist")
                 }
                 //Add Selection to Queue
@@ -319,7 +304,7 @@ fun HomeScreen(
             when (event) {
                 is MediaActionEvent.PlayNow -> { onPlayMediaClick(event.media) }
                 is MediaActionEvent.AddToQueue -> { onAddToQueueClick(event.media) }
-                is MediaActionEvent.AddToPlaylists -> { idsToAddToPlaylists = event.mediaIds }
+                is MediaActionEvent.AddToPlaylists -> { playlistAssignmentState.showPicker(event.mediaIds) }
                 is MediaActionEvent.MediaUpdated -> { viewModel.updateMediaItem(event.media) }
                 is MediaActionEvent.CreatorBulkUpdated -> { viewModel.updateCreatorBulk(event.creator, event.mediaIds) }
                 is MediaActionEvent.ArtworkBulkUpdated ->  { viewModel.updateArtworkBulk(event.artworkUri, event.mediaIds) }
@@ -332,29 +317,20 @@ fun HomeScreen(
         }
     )
 
-    //Show PlaylistPicker if user clicks Add to Playlist (bulk or single)
-    if (idsToAddToPlaylists.isNotEmpty()) {
-        PlaylistPicker(
-            playlists = availablePlaylists,
-            onCreateClick = { creatingPlaylist = true },
-            onDismiss = { idsToAddToPlaylists = emptyList() },
-            onConfirm = { playlistIds ->
-                viewModel.addMediaToPlaylists(idsToAddToPlaylists, playlistIds)
-                idsToAddToPlaylists = emptyList()
-            }
-        )
-    }
-
-    //Show PlaylistFormDialog if user clicked the Create Playlist shortcut in PlaylistPicker
-    if (creatingPlaylist) {
-        PlaylistFormDialog(
-            onDismiss = { creatingPlaylist = false },
-            onConfirm = { playlist ->
-                viewModel.createPlaylist(playlist, idsToAddToPlaylists)
-                creatingPlaylist = false
-            }
-        )
-    }
+    //Playlist assignment overlay host for handling adding media to playlists dialog tree
+    PlaylistAssignmentOverlayHost(
+        state = playlistAssignmentState,
+        playlists = availablePlaylists,
+        onRefreshPlaylists = { mediaIds ->
+            viewModel.refreshAvailablePlaylists(mediaIds)
+        },
+        onAddMediaToPlaylists = { mediaIds, playlistIds ->
+            viewModel.addMediaToPlaylists(mediaIds, playlistIds)
+        },
+        onCreatePlaylist = { playlist, mediaIds ->
+            viewModel.createPlaylist(playlist, mediaIds)
+        }
+    )
 
     //Show loading screen for potentially long operations
     if (isLoading) {

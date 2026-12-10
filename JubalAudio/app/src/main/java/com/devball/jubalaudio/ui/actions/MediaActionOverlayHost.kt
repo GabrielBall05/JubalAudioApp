@@ -1,4 +1,4 @@
-package com.devball.jubalaudio.ui.actions.media
+package com.devball.jubalaudio.ui.actions
 
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme

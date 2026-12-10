@@ -23,12 +23,12 @@ import com.devball.jubalaudio.ui.components.listitems.PlaylistPickerListItem
 @Composable
 fun PlaylistPicker(
     playlists: List<PlaylistEntity>,
+    selectedPlaylistIds: List<Int>,
+    onTogglePlaylist: (Int) -> Unit,
     onCreateClick: () -> Unit = {},
     onDismiss: () -> Unit,
     onConfirm: (List<Int>) -> Unit
 ) {
-    val selectedPlaylistIds = remember { mutableStateListOf<Int>() }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Choose Playlist(s)") },
@@ -48,11 +48,8 @@ fun PlaylistPicker(
                     ) { playlist ->
                         PlaylistPickerListItem(
                             playlist = playlist,
-                            isSelected = selectedPlaylistIds.contains(playlist.playlistId),
-                            onClick = {
-                                if (selectedPlaylistIds.contains(playlist.playlistId)) selectedPlaylistIds.remove(playlist.playlistId)
-                                else selectedPlaylistIds.add(playlist.playlistId)
-                            }
+                            isSelected = playlist.playlistId in selectedPlaylistIds,
+                            onClick = { onTogglePlaylist(playlist.playlistId) }
                         )
                     }
                 }
