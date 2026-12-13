@@ -13,6 +13,8 @@ import com.devball.jubalaudio.data.local.dao.PlaybackQueueDao
 import com.devball.jubalaudio.data.local.entity.PlaybackQueueEntity
 import com.devball.jubalaudio.data.local.asManualQueueItem
 import com.devball.jubalaudio.data.local.toMediaItem
+import com.devball.jubalaudio.utilgen.isManualQueueItem
+import com.devball.jubalaudio.utilgen.originalMediaIdAsIntOrNull
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
@@ -141,10 +143,9 @@ data class PlaybackMetadata(
 
 //Extension helpers for mapping
 private fun List<MediaItem>.toQueueEntities() = mapIndexedNotNull { i, item ->
-    val id = item.mediaMetadata.extras?.getString("ORIGINAL_MEDIA_ID")?.toIntOrNull()
-        ?: item.mediaId.toIntOrNull()
+    val id = item.originalMediaIdAsIntOrNull()
         ?: return@mapIndexedNotNull null
-    val isManual = item.mediaMetadata.extras?.getBoolean("IS_MANUAL_QUEUE") == true
+    val isManual = item.isManualQueueItem()
     PlaybackQueueEntity(mediaId = id, isManual = isManual, sequenceOrder = i)
 }
 

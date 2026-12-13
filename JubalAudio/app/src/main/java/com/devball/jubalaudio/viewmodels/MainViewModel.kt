@@ -10,6 +10,7 @@ import com.devball.jubalaudio.data.repository.SettingsRepository
 import com.devball.jubalaudio.delegates.MediaActionsDelegate
 import com.devball.jubalaudio.delegates.PlaylistActionsDelegate
 import com.devball.jubalaudio.player.MediaControllerManager
+import com.devball.jubalaudio.utilgen.originalMediaIdAsIntOrNull
 import com.devball.jubalaudio.viewmodels.events.UiEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -108,9 +109,7 @@ class MainViewModel @Inject constructor(
         //Get currently playing media entity
         viewModelScope.launch {
             currentMediaItem.collect { mediaItem ->
-                //Extract real media id because if it is a manual queue item, it is in the extras
-                val id = mediaItem?.mediaMetadata?.extras?.getString("ORIGINAL_MEDIA_ID")?.toIntOrNull()
-                    ?: mediaItem?.mediaId?.toIntOrNull()
+                val id = mediaItem?.originalMediaIdAsIntOrNull()
                 //Update current media entity flow with actual Room entry
                 _currentMediaEntity.value = id?.let { mediaRepository.getMediaById(it) }
             }

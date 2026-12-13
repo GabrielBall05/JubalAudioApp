@@ -26,3 +26,24 @@ fun List<MediaEntity>.getCommonArtworkForIds(ids: List<Int>): String? {
     if (ids.isEmpty()) return null
     return filter { it.mediaId in ids }.getCommonArtwork()
 }
+
+
+//Returns the original mediaId of a MediaItem
+fun MediaItem.originalMediaIdAsString(): String {
+    return mediaMetadata.extras?.getString("ORIGINAL_MEDIA_ID") ?: mediaId
+}
+
+fun MediaItem.originalMediaIdAsInt(): Int {
+    return mediaMetadata.extras?.getString("ORIGINAL_MEDIA_ID")?.toIntOrNull()
+        ?: mediaId.toInt()
+}
+
+fun MediaItem.originalMediaIdAsIntOrNull(): Int? {
+    return mediaMetadata.extras?.getString("ORIGINAL_MEDIA_ID")?.toIntOrNull()
+        ?: mediaId.toIntOrNull()
+}
+
+//Returns whether a MediaItem is a manual queue item
+fun MediaItem.isManualQueueItem(): Boolean {
+    return mediaMetadata.extras?.getBoolean("IS_MANUAL_QUEUE") == true
+}

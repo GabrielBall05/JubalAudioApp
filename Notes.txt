@@ -3,10 +3,6 @@ TODO:
 implement mediastore + file/uri resolution
 implement direct metadata editing
 
-instead of consuming manual queue items, just change them to regular items (remove bool)
-	though this may cause issues with having duplicates, so make all items still have unique id (they might already)
-	may also create troubles for FIFO in manual queue - adding to queue should remain FIFO
-
 give queue screen a media actions overlay host instead of using callback to expanded player screen
 	meaning queue screen's media actions (long click for menu + subsequent dialogs) won't require expanded player to handle them
 	gives option to add a queue screen shortcut from somewhere else within the app (ex: miniplayerbar)
@@ -22,6 +18,13 @@ horizontal orientation layouts - currently locked to portrait
 drag indicator (perhaps elevation) on dragging list items
 mediapager flickers when resizing - no resizing and intercept drags to prevent swiping? - populate with full list?
 spam composables to reduce lines of code in big screens
+theme options
+lyrics support + maybe subtitle file maker in-app
+logo options
+
+instead of consuming manual queue items, just change them to regular items (remove bool)
+	though this may cause issues with having duplicates, so make all items still have unique id (they might already)
+	may also create troubles for FIFO in manual queue - adding to queue should remain FIFO
 
 widget
 	1. going to recents -> active apps -> jubal -> stop while its playing causes it to stay at pause button

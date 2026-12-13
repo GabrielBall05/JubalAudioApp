@@ -22,6 +22,7 @@ import com.devball.jubalaudio.data.local.toMediaItem
 import com.devball.jubalaudio.data.repository.PlaybackPersistenceRepository
 import com.devball.jubalaudio.data.repository.PlaylistRepository
 import com.devball.jubalaudio.data.repository.SettingsRepository
+import com.devball.jubalaudio.utilgen.originalMediaIdAsString
 import com.devball.jubalaudio.widget.PlayerWidget
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
@@ -145,8 +146,7 @@ class PlaybackService() : MediaSessionService() {
             ) {
                 //Get current item and actual mediaId
                 val currentItem = exoPlayer.currentMediaItem
-                val failedMediaId = currentItem?.mediaMetadata?.extras?.getString("ORIGINAL_MEDIA_ID")
-                    ?: currentItem?.mediaId
+                val failedMediaId = currentItem?.originalMediaIdAsString()
 
                 //Remove broken item from originalPlaylist list so it doesn't end up in timeline again
                 playbackStateStore.originalPlaylist = playbackStateStore.originalPlaylist.filter { it.mediaId != failedMediaId }
@@ -154,7 +154,7 @@ class PlaybackService() : MediaSessionService() {
                 //Remove all instances of this broken item from the timeline
                 for (i in exoPlayer.mediaItemCount - 1 downTo 0) {
                     val item = exoPlayer.getMediaItemAt(i)
-                    val itemId = item.mediaMetadata.extras?.getString("ORIGINAL_MEDIA_ID") ?: item.mediaId
+                    val itemId = item.originalMediaIdAsString()
                     if (itemId == failedMediaId) exoPlayer.removeMediaItem(i) //Perform removal
                 }
 

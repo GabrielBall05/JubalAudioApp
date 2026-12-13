@@ -11,10 +11,8 @@ import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.devball.jubalaudio.data.local.asManualQueueItem
-import com.devball.jubalaudio.data.local.toMediaItem
 import com.devball.jubalaudio.data.repository.PlaybackPersistenceRepository
-import com.devball.jubalaudio.data.repository.PlaylistRepository
-import com.devball.jubalaudio.data.repository.SettingsRepository
+import com.devball.jubalaudio.utilgen.originalMediaIdAsString
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -24,11 +22,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -179,7 +175,7 @@ class MediaControllerManager @Inject constructor(
         else {
             //Sort current up next by its index in originalPlaylist
             currentUpNext.sortedBy { item ->
-                val realId = item.mediaMetadata.extras?.getString("ORIGINAL_MEDIA_ID") ?: item.mediaId
+                val realId = item.originalMediaIdAsString()
                 val index = originalPlaylist.indexOfFirst { it.mediaId == realId }
                 if (index != -1) index else Int.MAX_VALUE
             }
